@@ -33,10 +33,15 @@ class DepartmentResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()
-            ->withoutGlobalScopes([
+        $query = parent::getEloquentQuery();
+
+        if (auth()->user()?->isAdmin()) {
+            return $query->withoutGlobalScopes([
                 SoftDeletingScope::class,
             ]);
+        }
+
+        return $query;
     }
 
     public static function canAccess(): bool
