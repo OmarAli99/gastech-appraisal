@@ -58,7 +58,7 @@ class DemoSeeder extends Seeder
 
         $chairman = User::create([
             'employee_code' => '1001',
-            'name' => 'م. عبدالفتاح فرحات',
+            'name' => 'م. محمد النيل',
             'email' => 'chairman@gastech.com.eg',
             'job_title' => 'رئيس مجلس الإدارة والعضو المنتدب',
             'department_id' => null,
@@ -194,13 +194,22 @@ class DemoSeeder extends Seeder
             'password_changed_at' => null,
         ]);
 
-        // 3. Cycles (1 Active Cycle Q1 2027 + 1 Closed Historical Cycle Q4 2026)
+        // 3. Cycles (Active Q1 2027 with sample data + Open Active Q2 2027 for testing creation + Closed Q4 2026)
         $activeCycle = AppraisalCycle::create([
             'name' => 'الربع الأول 2027 - Q1 2027',
             'year' => 2027,
             'quarter' => 1,
             'start_date' => '2027-01-01',
             'end_date' => '2027-03-31',
+            'status' => CycleStatus::Active,
+        ]);
+
+        AppraisalCycle::create([
+            'name' => 'الربع الثاني 2027 - Q2 2027',
+            'year' => 2027,
+            'quarter' => 2,
+            'start_date' => '2027-04-01',
+            'end_date' => '2027-06-30',
             'status' => CycleStatus::Active,
         ]);
 

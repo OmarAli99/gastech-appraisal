@@ -97,13 +97,22 @@ class UserResource extends Resource
                             ->maxLength(255),
                         Forms\Components\Select::make('department_id')
                             ->label('الإدارة / القطاع')
-                            ->relationship('department', 'name', fn (Builder $q) => $q->where('is_active', true))
+                            ->relationship(
+                                name: 'department',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: fn (Builder $query) => $query->where('is_active', true)->whereNull('deleted_at')
+                            )
                             ->searchable()
                             ->preload()
                             ->nullable(),
                         Forms\Components\Select::make('manager_id')
                             ->label('المدير المباشر')
-                            ->relationship('manager', 'name', fn (Builder $q) => $q->where('is_active', true))
+                            ->relationship(
+                                name: 'manager',
+                                titleAttribute: 'name',
+                                ignoreRecord: true,
+                                modifyQueryUsing: fn (Builder $query) => $query->where('is_active', true)->whereNull('deleted_at')
+                            )
                             ->searchable()
                             ->preload()
                             ->nullable(),

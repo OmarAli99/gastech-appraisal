@@ -12,6 +12,8 @@ enum ApprovalAction: string implements HasLabel, HasColor
     case Approved = 'approved';
     case Rejected = 'rejected';
     case ReturnedForEdit = 'returned_for_edit';
+    case SectorHeadApproved = 'sector_head_approved';
+    case ReturnedToManager = 'returned_to_manager';
 
     public function getLabel(): ?string
     {
@@ -21,6 +23,8 @@ enum ApprovalAction: string implements HasLabel, HasColor
             self::Approved => 'اعتماد',
             self::Rejected => 'رفض',
             self::ReturnedForEdit => 'إرجاع للتعديل',
+            self::SectorHeadApproved => 'اعتماد رئيس القطاع',
+            self::ReturnedToManager => 'إرجاع للمدير المباشر',
         };
     }
 
@@ -32,6 +36,8 @@ enum ApprovalAction: string implements HasLabel, HasColor
             self::Approved => 'success',
             self::Rejected => 'danger',
             self::ReturnedForEdit => 'warning',
+            self::SectorHeadApproved => 'success',
+            self::ReturnedToManager => 'warning',
         };
     }
 }

@@ -30,6 +30,7 @@ class ExecutiveStatsOverview extends BaseWidget
         $approved = (clone $query)->where('status', AppraisalStatus::Approved)->count();
         $pending = (clone $query)->whereIn('status', [
             AppraisalStatus::PendingManager,
+            AppraisalStatus::PendingSectorHead,
             AppraisalStatus::PendingHr,
         ])->count();
 
@@ -50,7 +51,7 @@ class ExecutiveStatsOverview extends BaseWidget
                 ->color($averageScore >= 85 ? 'success' : ($averageScore >= 75 ? 'info' : 'warning')),
 
             Stat::make('تقييمات بانتظار الاعتماد', (string) $pending)
-                ->description('لدى المدير المباشر أو الموارد البشرية')
+                ->description('لدى رئيس القطاع أو الموارد البشرية')
                 ->descriptionIcon('heroicon-m-clock')
                 ->color($pending > 0 ? 'warning' : 'success'),
 

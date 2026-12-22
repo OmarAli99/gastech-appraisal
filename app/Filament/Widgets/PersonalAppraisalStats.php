@@ -62,6 +62,7 @@ class PersonalAppraisalStats extends BaseWidget
                 AppraisalStatus::Draft,
                 AppraisalStatus::InProgress,
                 AppraisalStatus::PendingManager,
+                AppraisalStatus::PendingSectorHead,
             ])->count();
 
             $stats[] = Stat::make('تقييمات الفريق / القطاع', (string) $teamCount)

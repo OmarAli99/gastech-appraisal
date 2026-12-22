@@ -78,13 +78,22 @@ class DepartmentResource extends Resource
                             ->maxLength(255),
                         Forms\Components\Select::make('parent_id')
                             ->label('يتبع قطاع / إدارة أعلى')
-                            ->relationship('parent', 'name', fn (Builder $q) => $q->where('is_active', true))
+                            ->relationship(
+                                name: 'parent',
+                                titleAttribute: 'name',
+                                ignoreRecord: true,
+                                modifyQueryUsing: fn (Builder $query) => $query->where('is_active', true)->whereNull('deleted_at')
+                            )
                             ->searchable()
                             ->preload()
                             ->nullable(),
                         Forms\Components\Select::make('manager_id')
                             ->label('المدير المسؤول / رئيس القطاع')
-                            ->relationship('manager', 'name', fn (Builder $q) => $q->where('is_active', true))
+                            ->relationship(
+                                name: 'manager',
+                                titleAttribute: 'name',
+                                modifyQueryUsing: fn (Builder $query) => $query->where('is_active', true)->whereNull('deleted_at')
+                            )
                             ->searchable()
                             ->preload()
                             ->nullable(),

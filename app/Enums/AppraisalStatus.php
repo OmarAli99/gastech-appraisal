@@ -11,6 +11,7 @@ enum AppraisalStatus: string implements HasLabel, HasColor
     case GoalsPending = 'goals_pending';
     case InProgress = 'in_progress';
     case PendingManager = 'pending_manager';
+    case PendingSectorHead = 'pending_sector_head';
     case PendingHr = 'pending_hr';
     case Approved = 'approved';
 
@@ -21,6 +22,7 @@ enum AppraisalStatus: string implements HasLabel, HasColor
             self::GoalsPending => 'بانتظار إقرار الأهداف',
             self::InProgress => 'قيد التنفيذ',
             self::PendingManager => 'بانتظار اعتماد المدير',
+            self::PendingSectorHead => 'بانتظار اعتماد رئيس القطاع',
             self::PendingHr => 'بانتظار الموارد البشرية',
             self::Approved => 'معتمد نهائياً',
         };
@@ -33,6 +35,7 @@ enum AppraisalStatus: string implements HasLabel, HasColor
             self::GoalsPending => 'warning',
             self::InProgress => 'info',
             self::PendingManager => 'warning',
+            self::PendingSectorHead => 'warning',
             self::PendingHr => 'primary',
             self::Approved => 'success',
         };

@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
+use Illuminate\Validation\Rule;
 use Maatwebsite\Excel\Facades\Excel;
 
 class AppraisalResource extends Resource
@@ -149,9 +150,16 @@ class AppraisalResource extends Resource
                             ->relationship(
                                 name: 'user',
                                 titleAttribute: 'name',
-                                modifyQueryUsing: function (Builder $query, string $operation) use ($user): Builder {
+                                modifyQueryUsing: function (Builder $query, string $operation, Get $get) use ($user): Builder {
                                     if ($operation === 'create') {
-                                        $query->where('is_active', true);
+                                        $query->where('is_active', true)->whereNull('deleted_at');
+
+                                        if ($cycleId = $get('cycle_id')) {
+                                            $query->whereDoesntHave(
+                                                'appraisals',
+                                                fn (Builder $appraisalQuery) => $appraisalQuery->where('cycle_id', $cycleId)
+                                            );
+                                        }
                                     } else {
                                         $query->withTrashed();
                                     }
@@ -174,16 +182,31 @@ class AppraisalResource extends Resource
                                     return $query->where('id', $user?->id);
                                 }
                             )
-                            ->getOptionLabelFromRecordUsing(fn (User $record) => "{$record->name} ({$record->employee_code})")
-                            ->searchable()
+                            ->getOptionLabelFromRecordUsing(fn (User $record) => "{$record->employee_code} - {$record->name}")
+                            ->searchable(['name', 'employee_code'])
                             ->preload()
+                            ->helperText('يظهر فقط الموظفون النشطون التابعون لك والذين لم يُسجّل لهم تقييم في الدورة المختارة.')
+                            ->noSearchResultsMessage('لا يوجد موظفون متاحون بدون تقييم في هذه الدورة.')
                             ->required()
+                            ->rules([
+                                fn (Get $get, ?Model $record) => Rule::unique('appraisals', 'user_id')
+                                    ->where(fn ($query) => $query->where('cycle_id', $get('cycle_id')))
+                                    ->ignore($record?->id),
+                            ])
+                            ->validationMessages([
+                                'unique' => 'يوجد بالفعل تقييم مسجل لهذا الموظف في هذه الدورة التقييمية. يرجى تعديل التقييم الحالي.',
+                            ])
                             ->disabled(fn (string $operation) => $operation === 'edit'),
 
                         Forms\Components\Select::make('cycle_id')
                             ->label('دورة التقييم')
                             ->relationship('cycle', 'name')
-                            ->default(fn () => AppraisalCycle::active()->value('id'))
+                            ->default(fn () => AppraisalCycle::active()
+                                ->orderByDesc('year')
+                                ->orderByDesc('quarter')
+                                ->value('id'))
+                            ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('user_id', null))
                             ->searchable()
                             ->preload()
                             ->required()
@@ -508,6 +531,7 @@ class AppraisalResource extends Resource
                     static::makeSendGoalsAction(),
                     static::makeSubmitAction(),
                     static::makeSectorApproveAction(),
+                    static::makeReturnToManagerAction(),
                     static::makeHrApproveAction(),
                     static::makeReturnAction(),
                     static::makeReopenAction(),
@@ -598,10 +622,10 @@ class AppraisalResource extends Resource
                 Forms\Components\Select::make('next_status')
                     ->label('جهة الاعتماد التالية')
                     ->options([
-                        AppraisalStatus::PendingManager->value => 'بانتظار اعتماد رئيس القطاع / المدير الأعلى',
+                        AppraisalStatus::PendingSectorHead->value => 'إرسال لاعتماد رئيس القطاع',
                         AppraisalStatus::PendingHr->value => 'إرسال مباشرة للموارد البشرية (HR)',
                     ])
-                    ->default(AppraisalStatus::PendingHr->value)
+                    ->default(AppraisalStatus::PendingSectorHead->value)
                     ->required(),
                 Forms\Components\Textarea::make('notes')
                     ->label('ملاحظات الرفع للاعتماد')
@@ -634,27 +658,64 @@ class AppraisalResource extends Resource
     public static function makeSectorApproveAction(): Tables\Actions\Action
     {
         return Tables\Actions\Action::make('sectorApprove')
-            ->label('اعتماد رئيس القطاع')
-            ->icon('heroicon-o-shield-check')
+            ->label('حفظ واعتماد وإرسال للموارد البشرية')
+            ->icon('heroicon-o-check-badge')
             ->color('success')
             ->visible(function (Appraisal $record): bool {
                 $user = auth()->user();
 
                 return ($user?->isAdmin() || $user?->isSectorHead())
-                    && $record->status === AppraisalStatus::PendingManager;
+                    && in_array($record->status, [AppraisalStatus::PendingSectorHead, AppraisalStatus::PendingManager], true);
             })
-            ->form([
-                Forms\Components\Textarea::make('notes')
-                    ->label('ملاحظات رئيس القطاع')
-                    ->rows(2),
-            ])
-            ->action(function (Appraisal $record, array $data): void {
+            ->action(function (Appraisal $record): void {
+                if (abs($record->totalWeight() - 100) >= 0.01) {
+                    Notification::make()
+                        ->title('لا يمكن اعتماد التقييم')
+                        ->body('يجب أن يساوي مجموع أوزان المؤشرات 100% تماماً.')
+                        ->danger()
+                        ->send();
+
+                    return;
+                }
+
+                $record->recalculateFinalScore();
                 $record->update(['status' => AppraisalStatus::PendingHr]);
-                $record->logAction(ApprovalAction::Approved, $data['notes'] ?? 'تم اعتماد رئيس القطاع وإرساله للموارد البشرية.');
+                $record->logAction(ApprovalAction::SectorHeadApproved);
 
                 Notification::make()
                     ->title('تم اعتماد التقييم وإرساله للموارد البشرية')
                     ->success()
+                    ->send();
+            });
+    }
+
+    public static function makeReturnToManagerAction(): Tables\Actions\Action
+    {
+        return Tables\Actions\Action::make('returnToManager')
+            ->label('إرجاع للمدير المباشر')
+            ->icon('heroicon-o-arrow-uturn-right')
+            ->color('warning')
+            ->visible(function (Appraisal $record): bool {
+                $user = auth()->user();
+
+                return ($user?->isAdmin() || $user?->isSectorHead())
+                    && in_array($record->status, [AppraisalStatus::PendingSectorHead, AppraisalStatus::PendingManager], true);
+            })
+            ->form([
+                Forms\Components\Textarea::make('notes')
+                    ->label('ملاحظة للمدير المباشر (اختياري)')
+                    ->rows(2),
+            ])
+            ->action(function (Appraisal $record, array $data): void {
+                $record->update(['status' => AppraisalStatus::InProgress]);
+                $record->logAction(
+                    ApprovalAction::ReturnedToManager,
+                    filled($data['notes'] ?? null) ? trim((string) $data['notes']) : null
+                );
+
+                Notification::make()
+                    ->title('تم إرجاع التقييم للمدير المباشر')
+                    ->warning()
                     ->send();
             });
     }
@@ -700,8 +761,8 @@ class AppraisalResource extends Resource
             ->visible(function (Appraisal $record): bool {
                 $user = auth()->user();
 
-                return ($user?->isAdmin() || $user?->isHr() || $user?->isSectorHead())
-                    && in_array($record->status, [AppraisalStatus::PendingManager, AppraisalStatus::PendingHr], true);
+                return ($user?->isAdmin() || $user?->isHr())
+                    && in_array($record->status, [AppraisalStatus::PendingSectorHead, AppraisalStatus::PendingManager, AppraisalStatus::PendingHr], true);
             })
             ->form([
                 Forms\Components\Textarea::make('notes')
